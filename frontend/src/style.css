@@ -1,11 +1,17 @@
 @import "tailwindcss";
 
-/* Neutral glass: the only colours belong to the apps, and they light up with
-   the sound. */
+/* Panes of glass over soft colours. Each slider has the colour of its app, and
+   lights up with the sound. */
 :root {
   color-scheme: light dark;
-  --solid: light-dark(#e6e9ed, #17191d);
-  --chassis: var(--solid);
+  --solid: light-dark(#eef1f7, #1a1c2b); /* also the title bar, in main.go */
+  --behind: var(--solid);
+  /* Not quite opaque: a little of the desktop shows through the window. */
+  --blue: light-dark(#a9c3ffe0, #2b5fd9e0);
+  --pink: light-dark(#ffc4dee0, #b0447fe0);
+  --teal: light-dark(#a9e8dee0, #1f8f86e0);
+  --base: light-dark(#eef1f7d9, #1a1c2bd9);
+  --veil: light-dark(#e9ecf05c, #14161a47);
   --pane: light-dark(#ffffff8c, #ffffff0d);
   --raised: light-dark(#ffffffa6, #ffffff14);
   --line: light-dark(#0000001a, #ffffff17);
@@ -14,8 +20,7 @@
   --alert: light-dark(#a8261d, #ff9d94);
   --well: light-dark(#0000001f, #00000052);
 }
-.glass { --chassis: light-dark(#e9ecf05c, #14161a47); }
-@media (prefers-reduced-transparency: reduce) { .glass { --chassis: var(--solid); } }
+@media (prefers-reduced-transparency: no-preference) { .glass { --behind: transparent; } }
 
 @theme inline {
   --color-raised: var(--raised);
@@ -28,7 +33,16 @@
 
 @layer base {
   html, body, #root { height: 100%; }
-  body { @apply text-ink font-sans text-[14px] leading-snug select-none overflow-hidden; background: var(--chassis); }
+  html { background: var(--behind); }
+  body { @apply text-ink font-sans text-[14px] leading-snug select-none overflow-hidden; 
+    background:
+      linear-gradient(var(--solid), transparent 48px), /* runs into the title bar */
+      linear-gradient(var(--veil) 0 0),
+      radial-gradient(at 15% 20%, var(--blue), transparent 55%),
+      radial-gradient(at 85% 15%, var(--pink), transparent 50%),
+      radial-gradient(at 70% 90%, var(--teal), transparent 55%),
+      var(--base);
+  }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.5; }
   option { background: var(--solid); color: var(--ink); }

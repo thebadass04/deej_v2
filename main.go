@@ -142,19 +142,20 @@ func (w *window) show() {
 	options := application.WebviewWindowOptions{
 		Title: "deej_v2", URL: "/",
 		Width: 1080, Height: 700, MinWidth: 860, MinHeight: 540,
-		BackgroundColour: application.NewRGB(0x17, 0x19, 0x1D), // as in style.css
+		BackgroundColour: application.NewRGB(0x1A, 0x1C, 0x2B), // --solid in style.css
+	}
+	titleBar := func(colour uint32) *application.WindowTheme {
+		return &application.WindowTheme{TitleBarColour: &colour}
+	}
+	light, dark := titleBar(0xF7F1EE), titleBar(0x2B1C1A) // 0xBBGGRR, --solid in style.css
+	options.Windows.CustomTheme = application.ThemeSettings{
+		LightModeActive: light, LightModeInactive: light, DarkModeActive: dark, DarkModeInactive: dark,
 	}
 	// Only Windows 11 22H2 and later can put blurred glass behind a window.
 	if windows.RtlGetVersion().BuildNumber >= 22621 {
 		options.URL = "/?glass"
 		options.BackgroundType = application.BackgroundTypeTranslucent
 		options.Windows.BackdropType = application.Acrylic
-		// The title bar is glass too, instead of the accent colour of Windows.
-		colour := uint32(0xFFFFFFFE) // DWMWA_COLOR_NONE
-		clear := &application.WindowTheme{TitleBarColour: &colour}
-		options.Windows.CustomTheme = application.ThemeSettings{
-			LightModeActive: clear, LightModeInactive: clear, DarkModeActive: clear, DarkModeInactive: clear,
-		}
 	}
 	w.open = w.app.Window.NewWithOptions(options)
 	w.open.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
