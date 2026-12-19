@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "@fontsource-variable/saira/wdth.css";
+
+/* The surface is neutral on purpose: the only colours belong to the apps. */
+:root {
+  color-scheme: light dark;
+  --chassis: light-dark(#dee1e4, #15171a);
+  --raised: light-dark(#eef0f2, #1e2125);
+  --groove: light-dark(#bfc5cb, #2e3339);
+  --ink: light-dark(#1e2022, #e8eaed);
+  --soft: light-dark(#51585f, #9aa2ab);
+  --alert: light-dark(#a8261d, #ff9389);
+  --slot: light-dark(#34393f, #08090a);
+}
+
+@theme inline {
+  --color-chassis: var(--chassis);
+  --color-raised: var(--raised);
+  --color-groove: var(--groove);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-alert: var(--alert);
+  --font-sans: "Saira Variable", "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-chassis text-ink font-sans text-[15px] leading-snug select-none overflow-hidden; font-stretch: 90%; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.5; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--groove) transparent; }
+}
+
+@layer components {
+  .btn { @apply rounded-md border border-groove bg-raised px-3.5 py-1.5 font-medium; }
+  .btn:hover:not(:disabled) { border-color: var(--soft); }
+  .btn-main { @apply border-ink bg-ink text-chassis; }
+  .field { @apply rounded-md border border-groove bg-raised px-2.5 py-1.5; }
+
+  /* ---- one channel of the desk ---- */
+  .channel {
+    /* App icons come in any lightness; this keeps them readable under dark text. */
+    --p: 0;
+    --tone: oklch(from var(--source, #9aa2ab) clamp(0.7, l, 0.8) min(c, 0.17) h);
+    @apply relative flex min-w-[140px] flex-1 flex-col px-3;
+  }
+  .channel + .channel { border-left: 1px solid var(--groove); }
+  .channel[data-over="true"] { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+
+  .level { font-stretch: 75%; font-variant-numeric: tabular-nums; }
+
+  .fader { @apply relative mx-auto w-full max-w-[150px] flex-1; container-type: size; min-height: 120px; }
+  .slot {
+    position: absolute; inset: 22px 0; margin-inline: auto; width: 10px; border-radius: 5px; overflow: hidden;
+    background: var(--slot); box-shadow: inset 0 1px 3px #000a, 0 1px 0 light-dark(#fff9, #ffffff12);
+  }
+  .fill { position: absolute; inset: 0; background: var(--tone); transform-origin: bottom; transform: scaleY(var(--p)); }
+  .ticks { position: absolute; inset: 22px 0; }
+  .ticks i { position: absolute; left: calc(50% - 34px); width: 68px; height: 1px; background: var(--groove); translate: 0 50%; }
+  .ticks i.minor { left: calc(50% - 24px); width: 48px; opacity: 0.7; }
+  .ticks b { position: absolute; left: calc(50% + 42px); translate: 0 50%; font-weight: 400; font-size: 12px; line-height: 1; color: var(--soft); font-stretch: 75%; }
+
+  .cap {
+    position: absolute; left: 50%; top: 0; width: 52px; height: 44px; margin-left: -26px; border-radius: 6px;
+    transform: translateY(calc((1 - var(--p)) * (100cqh - 44px)));
+    background: linear-gradient(light-dark(#fdfdfe, #5b6168), light-dark(#d3d7db, #3c4147) 42%, light-dark(#b9bfc5, #2a2e33) 58%, light-dark(#eceef0, #484e55));
+    box-shadow: 0 5px 9px light-dark(#0004, #000a), 0 1px 2px light-dark(#0005, #000a), inset 0 1px 0 light-dark(#fff, #ffffff30);
+  }
+  .cap::after { content: ""; position: absolute; inset: 20px 0 auto; height: 4px; background: var(--tone); box-shadow: 0 0 0 1px #0003; }
+  .cap, .fill { transition: transform 70ms linear; }
+
+  .offline .fill { background: var(--soft); }
+  .offline .cap::after { background: var(--soft); }
+  .offline .fader { opacity: 0.55; }
+
+  /* The little screen under each fader of a digital desk. */
+  .strip { @apply flex h-[124px] flex-col gap-0.5 overflow-y-auto rounded-md p-1.5; background: var(--tone); color: #14171a; box-shadow: inset 0 0 0 1px #0002; }
+  .put { @apply sticky bottom-0 mt-auto shrink-0 rounded px-2 py-1.5 font-semibold; background: #14171a; color: #fff; }
+  .strip-empty .put { background: var(--ink); color: var(--chassis); }
+  .strip-empty { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 1px var(--groove); }
+  .entry { @apply flex min-w-0 items-center gap-2 rounded px-1.5 py-1 font-medium; cursor: grab; transition: opacity 160ms, translate 160ms; }
+  .entry:hover, .entry:focus-within { background: #ffffff59; }
+  @starting-style { .entry { opacity: 0; translate: 0 -6px; } }
+
+  .source { @apply flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left; cursor: grab; }
+  .source:hover { background: var(--raised); }
+  .source[aria-pressed="true"] { background: var(--ink); color: var(--chassis); }
+  .source[aria-pressed="true"] .text-soft { color: inherit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; }
+}

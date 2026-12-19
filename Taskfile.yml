@@ -1,0 +1,50 @@
+version: '3'
+
+# Run with "wails3 task <name>", for example "wails3 task build".
+
+env:
+  CGO_ENABLED: '0'
+  GOARCH: amd64
+
+tasks:
+  build:
+    summary: Builds bin/deej_v2.exe
+    deps: [frontend, resources]
+    cmds:
+      - go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/deej_v2.exe .
+
+  demo:
+    summary: Serves the interface at http://localhost:8080 with a pretend mixer
+    deps: [frontend]
+    cmds:
+      - go build -tags server -o bin/deej_v2-server.exe .
+      - ./bin/deej_v2-server.exe --demo
+
+  test:
+    summary: Runs every check
+    deps: [frontend]
+    cmds:
+      # The Windows API wrappers need the pointer conversions that unsafeptr reports.
+      - go vet -unsafeptr=false ./...
+      - go test ./...
+      - npm --prefix frontend test
+
+  frontend:
+    summary: Builds the interface into frontend/dist
+    cmds:
+      - npm --prefix frontend ci --no-audit --no-fund
+      - task: bindings
+      - npm --prefix frontend run build
+
+  bindings:
+    internal: true
+    cmds:
+      # The app embeds frontend/dist, so it has to exist before Go can read the code.
+      - node -e "const f=require('fs');f.mkdirSync('frontend/dist',{recursive:true});f.existsSync('frontend/dist/index.html')||f.writeFileSync('frontend/dist/index.html','')"
+      - wails3 generate bindings -clean=true -ts -i
+
+  resources:
+    internal: true
+    dir: build
+    cmds:
+      - wails3 generate syso -arch amd64 -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../deej_v2_windows_amd64.syso

@@ -1,0 +1,8 @@
+bin/
+.task/
+.wails/
+*.syso
+frontend/bindings/
+frontend/dist/
+frontend/node_modules/
+__pycache__/

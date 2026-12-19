@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { mainColor } from "./color";
+import { languages } from "./i18n";
+
+const pixels = (...groups: [number, number[]][]) => groups.flatMap(([n, p]) => Array.from({ length: n }, () => p).flat());
+
+describe("mainColor", () => {
+  it("picks the strongest hue instead of the average", () => {
+    expect(mainColor(pixels([60, [88, 101, 242, 255]], [40, [255, 255, 255, 255]]))).toBe("rgb(88 101 242)");
+    expect(mainColor(pixels([50, [230, 40, 40, 255]], [30, [40, 200, 60, 255]]))).toBe("rgb(230 40 40)");
+  });
+  it("finds no colour in grey or transparent icons", () => {
+    expect(mainColor(pixels([100, [90, 92, 95, 255]]))).toBeNull();
+    expect(mainColor(pixels([100, [255, 0, 0, 0]]))).toBeNull();
+  });
+});
+
+describe("translations", () => {
+  const blanks = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(String).sort();
+  it("use the same placeholders in every language", () => {
+    for (const texts of Object.values(languages)) {
+      for (const [key, text] of Object.entries(texts)) {
+        expect(text, key).not.toBe("");
+        expect(blanks(text), key).toEqual(blanks(languages.en[key as keyof typeof languages.en]));
+      }
+    }
+  });
+});
