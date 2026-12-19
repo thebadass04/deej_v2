@@ -127,16 +127,29 @@ func main() {
 type window struct {
 	app *application.App
 
-	mu   sync.Mutex
-	open *application.WebviewWindow
+	mu      sync.Mutex // never held while calling Wails, see show
+	open    *application.WebviewWindow
+	opening bool
 }
 
+// show opens the window, or brings it to the front. Windows delivers clicks
+// while a window is being made, on the same thread. A double click on the tray
+// icon therefore calls show again before the first call has returned, and
+// waiting for that one would freeze the app.
 func (w *window) show() {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.open != nil {
-		w.open.Show()
-		w.open.Focus()
+	open, opening := w.open, w.opening
+	w.opening = open == nil
+	w.mu.Unlock()
+	if open != nil {
+		if open.IsMinimised() {
+			open.UnMinimise()
+		}
+		open.Show()
+		open.Focus()
+		return
+	}
+	if opening {
 		return
 	}
 	options := application.WebviewWindowOptions{
@@ -157,8 +170,11 @@ func (w *window) show() {
 		options.BackgroundType = application.BackgroundTypeTranslucent
 		options.Windows.BackdropType = application.Acrylic
 	}
-	w.open = w.app.Window.NewWithOptions(options)
-	w.open.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+	open = w.app.Window.NewWithOptions(options)
+	w.mu.Lock()
+	w.open, w.opening = open, false
+	w.mu.Unlock()
+	open.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		w.mu.Lock()
 		w.open = nil // the sliders keep working from the notification area
 		w.mu.Unlock()
