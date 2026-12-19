@@ -149,3 +149,25 @@ func TestLinkProblems(t *testing.T) {
 		}
 	}
 }
+
+// Windows can give the same board another number, on another computer or socket.
+func TestLinkFindsTheMixerOnAnotherPort(t *testing.T) {
+	d := &fakeDialer{ports: []Port{{"COM1", false}, {"COM12", true}}}
+	d.open = func(string, int) (io.ReadCloser, error) { return good(), nil }
+	if seen := follow(t, d, "", "COM3", 1); seen[0] != (Status{Connected, "COM12", 4}) {
+		t.Fatalf("got %v", seen)
+	}
+	if d.opened["COM1"]+d.opened["COM3"] != 0 {
+		t.Fatalf("opened %v", d.opened)
+	}
+}
+
+// An ESP32 restarts when its port opens, and says so at another speed first.
+func TestLinkSkipsTheStartOfAnESP32(t *testing.T) {
+	d := &fakeDialer{ports: []Port{{"COM5", true}}, open: func(string, int) (io.ReadCloser, error) {
+		return &fakePort{lines: []string{"\x00\xfe\x9c\x80|\xf8", "ets Jul 29 2019 12:21:46\r\n", "rst:0x1 (POWERON_RESET)\r\n\r\n", "512|10", "23|0|77\r\n512|1023|0|77\r\n"}}, nil
+	}}
+	if seen := follow(t, d, "", "", 1); seen[0] != (Status{Connected, "COM5", 4}) {
+		t.Fatalf("got %v", seen)
+	}
+}
