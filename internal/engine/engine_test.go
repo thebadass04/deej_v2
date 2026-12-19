@@ -15,6 +15,9 @@ type fakeAudio struct {
 }
 
 func (f *fakeAudio) Refresh() []audio.Session { return f.sessions }
+func (f *fakeAudio) Peaks() audio.Peaks {
+	return audio.Peaks{Master: .9, Mic: .1, System: .2, Apps: map[string]float64{"discord.exe": .3, "game.exe": .5, "chrome.exe": .7}}
+}
 func (f *fakeAudio) Set(k audio.Kind, app string, v float64) {
 	f.sets = append(f.sets, fmt.Sprintf("%d:%s=%.2f", k, app, v))
 }
@@ -86,4 +89,11 @@ func TestInvertAndReconnect(t *testing.T) {
 	e.Disconnected()
 	e.Levels([]float64{.25})
 	f.expect(t, "0:discord.exe=0.75")
+}
+
+func TestPeaksFollowTheTargets(t *testing.T) {
+	e, _ := setup([]string{"discord.exe", "closed.exe"}, []string{"master", "mic"}, []string{"deej.current"}, []string{"deej.unmapped", "system"}, nil)
+	if got, want := e.Peaks(), []float64{.3, .9, .5, .7, 0}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

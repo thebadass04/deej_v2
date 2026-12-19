@@ -82,7 +82,7 @@ func startMenuPrograms() []Program {
 			if err != nil || file.Try(5, uintptr(unsafe.Pointer(name)), 0) != nil { // IPersistFile.Load, read only
 				return nil
 			}
-			target := linkText(link, 3, 0, 0) // IShellLink.GetPath
+			target := linkText(link, 3) // IShellLink.GetPath
 			if m := started.FindStringSubmatch(linkText(link, 10)); m != nil {
 				target = filepath.Join(filepath.Dir(target), m[1])
 			} else if _, err := os.Stat(target); err != nil {
@@ -98,10 +98,10 @@ func startMenuPrograms() []Program {
 }
 
 // linkText calls a method of IShellLink that fills a text buffer.
-func linkText(link *com.Object, method int, rest ...uintptr) string {
+func linkText(link *com.Object, method int) string {
 	buf := make([]uint16, 2048)
-	args := append([]uintptr{uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))}, rest...)
-	if link.Try(method, args...) != nil {
+	// GetPath has two more arguments, both optional. The others ignore them.
+	if link.Try(method, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, 0) != nil {
 		return ""
 	}
 	return windows.UTF16ToString(buf)

@@ -4,6 +4,7 @@ package engine
 import (
 	"slices"
 	"sync"
+	"time"
 
 	"deej_v2/internal/audio"
 	"deej_v2/internal/config"
@@ -14,6 +15,7 @@ import (
 type Audio interface {
 	Refresh() []audio.Session
 	Set(kind audio.Kind, app string, v float64)
+	Peaks() audio.Peaks
 }
 
 // Engine is safe for use from several goroutines.
@@ -29,6 +31,8 @@ type Engine struct {
 	values   []float64 // nil until the mixer sends a reading
 	sessions []audio.Session
 	seen     map[string]bool // sessions that already got the volume of their slider
+	front    []string        // apps in front, for Peaks
+	frontAt  time.Time
 }
 
 // Configure replaces the assignments and options. Targets that were added or
@@ -164,4 +168,46 @@ func (e *Engine) Positions() []float64 {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return slices.Clone(e.values)
+}
+
+// Peaks returns how loud the targets of each slider are right now, from 0 to 1.
+func (e *Engine) Peaks() []float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.Audio.Peaks()
+	out := make([]float64, len(e.sliders))
+	for i, targets := range e.sliders {
+		for _, t := range targets {
+			out[i] = max(out[i], e.peak(now, t))
+		}
+	}
+	return out
+}
+
+func (e *Engine) peak(now audio.Peaks, target string) (loudest float64) {
+	switch target {
+	case config.Master:
+		return now.Master
+	case config.Mic:
+		return now.Mic
+	case config.System:
+		return now.System
+	case config.Current:
+		// Peaks runs many times a second, and the app in front rarely changes.
+		if e.Foreground != nil && time.Since(e.frontAt) > 500*time.Millisecond {
+			e.front, e.frontAt = e.Foreground(), time.Now()
+		}
+		for _, app := range e.front {
+			loudest = max(loudest, now.Apps[app])
+		}
+		return loudest
+	case config.Unmapped:
+		for app, v := range now.Apps {
+			if !e.mapped(app) {
+				loudest = max(loudest, v)
+			}
+		}
+		return loudest
+	}
+	return now.Apps[target]
 }

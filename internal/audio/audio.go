@@ -9,6 +9,12 @@ type Session struct {
 	Active bool   // sound is playing right now
 }
 
+// Peaks is how loud everything is at one moment, from 0 to 1.
+type Peaks struct {
+	Master, Mic, System float64
+	Apps                map[string]float64 // by App
+}
+
 // Kind is what a volume change applies to.
 type Kind int
 

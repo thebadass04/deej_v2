@@ -14,7 +14,8 @@ A Windows app for physical volume sliders. Plug in a deej mixer, drag your apps 
 - **Finds the mixer by itself**, and connects again when the cable or the connection fails.
 - **Drag and drop**: put any app on a slider. The change applies straight away, with no file to edit.
 - **Search**: type a name to find any installed program, open or not, including Microsoft Store apps.
-- **Live sliders** that follow the real ones, in the colour of each app's icon.
+- **Live sliders** that follow the real ones, in the colour of each app's icon. They light up with the sound the app is making.
+- **Glass window** that lets your desktop show through, on Windows 11 22H2 or later. Older versions get a plain background.
 - **More than apps**: the main volume, the microphone, Windows sounds, the app in front, or everything that has no slider.
 - **Tells you what is wrong** when the mixer is busy or not answering, with a button to fix it when there is one.
 - Light and dark, English and Portuguese.
@@ -85,7 +86,7 @@ The result is `bin/deej_v2.exe`. Other tasks:
 
 ## Credits
 
-- [Omri Harel](https://github.com/omriharel) and the [deej](https://github.com/omriharel/deej) contributors, for the original idea, the hardware and the protocol. If you like this, give deej a star.
+- [Omri Harel](https://github.com/omriharel) and the [deej](https://github.com/omriharel/deej) contributors, for the original idea, the hardware, the protocol and the icon. If you like this, give deej a star.
 - The libraries listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 ## License

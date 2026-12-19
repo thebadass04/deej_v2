@@ -8,8 +8,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Packages whose code or font ends up in the built interface.
-FRONTEND = ["@fontsource-variable/saira", "@wailsio/runtime", "lucide-react", "react", "react-dom", "scheduler", "tailwindcss"]
+# Packages whose code ends up in the built interface.
+FRONTEND = ["@wailsio/runtime", "lucide-react", "react", "react-dom", "scheduler", "tailwindcss"]
 NAMES = ("licen", "copying", "notice")
 
 
@@ -23,7 +23,7 @@ def go(*args):
     return subprocess.run(["go", *args], cwd=ROOT, env=env, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
-parts = []
+parts = [("Icon, from deej (https://github.com/omriharel/deej)", (ROOT / "build/windows/icon-LICENSE.txt").read_text("utf-8").strip())]
 listed = go("list", "-deps", "-tags", "production", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", ".")
 for line in sorted(set(filter(None, listed.splitlines()))):
     path, version, folder = line.split("\t")

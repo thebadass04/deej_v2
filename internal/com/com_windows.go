@@ -3,6 +3,7 @@ package com
 
 import (
 	"fmt"
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -12,7 +13,13 @@ import (
 // Object is a COM interface pointer, called by position in its vtable.
 type Object struct{ vtbl *[32]uintptr }
 
+// Windows only sees addresses, which do not keep Go's memory alive or in place.
+// With go:uintptrescapes, a pointer converted to uintptr in the argument list of
+// Call, Try or Get stays valid until they return. Convert it there, not before.
+
 // Call runs a method and returns its raw result.
+//
+//go:uintptrescapes
 func (o *Object) Call(method int, args ...uintptr) uintptr {
 	all := append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)
 	r, _, _ := syscall.SyscallN(o.vtbl[method], all...)
@@ -20,6 +27,8 @@ func (o *Object) Call(method int, args ...uintptr) uintptr {
 }
 
 // Try runs a method that returns an HRESULT.
+//
+//go:uintptrescapes
 func (o *Object) Try(method int, args ...uintptr) error {
 	if hr := o.Call(method, args...); int32(hr) < 0 {
 		return fmt.Errorf("COM method %d failed: 0x%08X", method, uint32(hr))
@@ -28,8 +37,13 @@ func (o *Object) Try(method int, args ...uintptr) error {
 }
 
 // Get calls a method whose last argument returns another interface.
+//
+//go:uintptrescapes
 func (o *Object) Get(method int, args ...uintptr) (*Object, error) {
-	out := new(*Object) // on the heap: the stack may move during the call
+	out := new(*Object)
+	var pin runtime.Pinner // out goes in through a slice, out of reach of the rule above
+	pin.Pin(out)
+	defer pin.Unpin()
 	if err := o.Try(method, append(args, uintptr(unsafe.Pointer(out)))...); err != nil {
 		return nil, err
 	}

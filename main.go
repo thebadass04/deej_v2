@@ -139,18 +139,24 @@ func (w *window) show() {
 		w.open.Focus()
 		return
 	}
-	titleBar := func(background, text uint32) *application.WindowTheme {
-		return &application.WindowTheme{TitleBarColour: &background, TitleTextColour: &text, BorderColour: &background}
-	}
-	light, dark := titleBar(0xE4E1DE, 0x22201E), titleBar(0x1A1715, 0xEDEAE8) // 0xBBGGRR, as in style.css
-	w.open = w.app.Window.NewWithOptions(application.WebviewWindowOptions{
+	options := application.WebviewWindowOptions{
 		Title: "deej_v2", URL: "/",
-		Width: 1060, Height: 700, MinWidth: 860, MinHeight: 540,
-		BackgroundColour: application.NewRGB(0x15, 0x17, 0x1A),
-		Windows: application.WindowsWindow{CustomTheme: application.ThemeSettings{
-			LightModeActive: light, LightModeInactive: light, DarkModeActive: dark, DarkModeInactive: dark,
-		}},
-	})
+		Width: 1080, Height: 700, MinWidth: 860, MinHeight: 540,
+		BackgroundColour: application.NewRGB(0x17, 0x19, 0x1D), // as in style.css
+	}
+	// Only Windows 11 22H2 and later can put blurred glass behind a window.
+	if windows.RtlGetVersion().BuildNumber >= 22621 {
+		options.URL = "/?glass"
+		options.BackgroundType = application.BackgroundTypeTranslucent
+		options.Windows.BackdropType = application.Acrylic
+		// The title bar is glass too, instead of the accent colour of Windows.
+		colour := uint32(0xFFFFFFFE) // DWMWA_COLOR_NONE
+		clear := &application.WindowTheme{TitleBarColour: &colour}
+		options.Windows.CustomTheme = application.ThemeSettings{
+			LightModeActive: clear, LightModeInactive: clear, DarkModeActive: clear, DarkModeInactive: clear,
+		}
+	}
+	w.open = w.app.Window.NewWithOptions(options)
 	w.open.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		w.mu.Lock()
 		w.open = nil // the sliders keep working from the notification area

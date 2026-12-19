@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mainColor } from "./color";
 import { languages } from "./i18n";
+import { loudness } from "./mixer";
 import { search } from "./search";
 
 const pixels = (...groups: [number, number[]][]) => groups.flatMap(([n, p]) => Array.from({ length: n }, () => p).flat());
@@ -13,6 +14,13 @@ describe("mainColor", () => {
   it("finds no colour in grey or transparent icons", () => {
     expect(mainColor(pixels([100, [90, 92, 95, 255]]))).toBeNull();
     expect(mainColor(pixels([100, [255, 0, 0, 0]]))).toBeNull();
+  });
+});
+
+describe("loudness", () => {
+  it("goes from silence to full scale in decibels", () => {
+    expect([0, 0.001, 1, 2].map(loudness)).toEqual([0, 0, 1, 1]);
+    expect(loudness(0.063)).toBeCloseTo(0.5, 2); // -24 dB
   });
 });
 

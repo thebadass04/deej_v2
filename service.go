@@ -239,7 +239,7 @@ func (n *Service) state() State {
 	for _, targets := range n.cfg.Sliders {
 		for _, t := range targets {
 			if !config.IsSpecial(t) && apps[t] == nil {
-				apps[t] = &AppInfo{ID: t, Name: n.nameOf(t, n.cfg.Known[t].Path), Icon: n.icon(t) != nil}
+				apps[t] = &AppInfo{ID: t, Name: n.nameOf(t, n.pathOf(t)), Icon: n.icon(t) != nil}
 			}
 		}
 	}
@@ -285,6 +285,11 @@ func (n *Service) GetLevels() []float64 {
 		return l
 	}
 	return []float64{}
+}
+
+// GetPeaks returns how loud each slider's apps are right now, from 0 to 1.
+func (n *Service) GetPeaks() []float64 {
+	return n.engine.Peaks()
 }
 
 // ListPrograms returns what can go on a slider without being open: the installed

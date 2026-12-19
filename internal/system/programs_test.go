@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"runtime/debug"
 	"testing"
 )
 
@@ -65,4 +67,30 @@ func TestInstalled(t *testing.T) {
 	if len(list) == 0 {
 		t.Fatal("nothing found")
 	}
+}
+
+// Windows reads memory that belongs to Go during each call. Collecting garbage
+// all the time brings out any that was not kept alive, as a crash.
+func TestInstalledWhileCollectingGarbage(t *testing.T) {
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				runtime.GC()
+				debug.FreeOSMemory()
+			}
+		}
+	}()
+	want := len(InstalledPrograms())
+	for range 3 {
+		if got := len(InstalledPrograms()); got != want {
+			t.Errorf("found %d programs, then %d", want, got)
+		}
+	}
+	close(stop)
+	<-stopped
 }

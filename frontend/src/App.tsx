@@ -3,7 +3,7 @@ import { AppWindow, Bell, FolderOpen, Layers, Mic, Plus, Search, Settings as Gea
 import { Service } from "../bindings/deej_v2";
 import { iconUrl, useColor } from "./color";
 import { translator, type Key, type Translate } from "./i18n";
-import { followLevels, useMixer, type AppInfo, type View } from "./mixer";
+import { followLevels, followPeaks, useMixer, type AppInfo, type View } from "./mixer";
 import { search } from "./search";
 import { SettingsPanel } from "./SettingsPanel";
 
@@ -43,11 +43,11 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <Notices state={state} t={t} error={error} onError={setError} run={run} openSettings={() => setSettings(true)} />
-      <main className="flex min-h-0 flex-1">
+      <main className="flex min-h-0 flex-1 gap-2.5 p-2.5">
         <Desk state={state} t={t} picked={picked} into={into} put={put} nameOf={nameOf}
           add={(slider) => { setPicked(undefined); setSettings(false); setInto(slider); }}
           remove={(target) => run(Service.Unassign(target))} />
-        <aside className="flex w-[272px] shrink-0 flex-col border-l border-groove">
+        <aside className="pane flex w-[284px] shrink-0 flex-col overflow-hidden">
           {settings
             ? <SettingsPanel state={state} t={t} run={run} close={() => setSettings(false)} />
             : <Sources state={state} t={t} picked={picked} into={into} nameOf={nameOf}
@@ -72,22 +72,40 @@ type DeskProps = {
 function Desk({ state, ...rest }: DeskProps) {
   const desk = useRef<HTMLElement>(null);
   const count = state.sliders.length;
-  useEffect(() => followLevels((levels) => {
-    desk.current?.querySelectorAll<HTMLElement>(".channel").forEach((channel, i) => {
-      if (levels[i] === undefined) return;
-      channel.style.setProperty("--p", String(levels[i]));
-      channel.querySelector(".level")!.textContent = `${Math.round(levels[i] * 100)}%`;
-    });
-  }), [count]);
+  useEffect(() => {
+    const channels = [...desk.current!.querySelectorAll<HTMLElement>(".channel")];
+    const sounds = channels.map((c) => c.querySelector<HTMLElement>(".sound")!);
+    const glows = channels.map((c) => c.querySelector<HTMLElement>(".glow")!);
+    const at: number[] = [];
+    const rest: number[] = []; // where each slider was when it stopped
+    const still: number[] = [];
+    const offLevels = followLevels((levels) => channels.forEach((channel, i) => {
+      const level = levels[i];
+      if (level === undefined) return;
+      at[i] = level;
+      channel.style.setProperty("--p", String(level));
+      channel.querySelector(".level")!.textContent = `${Math.round(level * 100)}%`;
+      rest[i] ??= level;
+      if (Math.abs(level - rest[i]) < 0.02) return; // trembling, not moving
+      channel.dataset.moving = "true"; // shows which one the hand is on
+      clearTimeout(still[i]);
+      still[i] = setTimeout(() => { delete channel.dataset.moving; rest[i] = level; }, 500);
+    }));
+    // Straight to the two elements: this runs all the time while there is sound.
+    const offPeaks = followPeaks((peaks) => channels.forEach((_, i) => {
+      const peak = peaks[i] ?? 0;
+      sounds[i].style.transform = `translateY(${100 - 100 * (at[i] ?? 0) * peak}%)`;
+      glows[i].style.opacity = String(peak * 0.55);
+    }));
+    return () => { offLevels(); offPeaks(); still.forEach(clearTimeout); };
+  }, [count]);
 
   return (
-    <section ref={desk} className={`flex min-w-0 flex-1 overflow-x-auto py-4 ${state.mixer.state === "connected" ? "" : "offline"}`}>
+    <section ref={desk} className={`flex min-w-0 flex-1 gap-2.5 overflow-x-auto ${state.mixer.state === "connected" ? "" : "offline"}`}>
       {state.sliders.map((targets, i) => <Channel key={i} index={i} targets={targets} state={state} {...rest} />)}
     </section>
   );
 }
-
-const TICKS = Array.from({ length: 21 }, (_, i) => i * 5);
 
 function Channel({ index, targets, state, t, picked, into, add, put, remove, nameOf }: DeskProps & { index: number; targets: string[] }) {
   const [over, setOver] = useState(false);
@@ -105,30 +123,28 @@ function Channel({ index, targets, state, t, picked, into, add, put, remove, nam
         const target = e.dataTransfer.getData(DRAG); // empty for anything from outside
         if (target) put(target, index);
       }}>
-      <header className="flex items-baseline justify-between gap-2 px-1 pb-1">
-        <h2 className="truncate text-soft">{title}</h2>
-        <span className="level text-[26px] leading-none font-semibold">–</span>
+      <header className="text-center">
+        <h2 className="truncate text-[13px] text-soft">{title}</h2>
+        <span className="level">–</span>
       </header>
       <div className="fader" aria-hidden="true">
-        <div className="ticks">
-          {TICKS.map((v) => <i key={v} className={v % 25 ? "minor" : ""} style={{ bottom: `${v}%` }} />)}
-          {TICKS.filter((v) => v % 25 === 0).map((v) => <b key={v} style={{ bottom: `${v}%` }}>{v}</b>)}
-        </div>
-        <div className="slot"><div className="fill" /></div>
-        <div className="cap" />
+        <div className="glow" />
+        <div className="track"><div className="fill" /><div className="sound" /><div className="edge" /></div>
       </div>
-      <div className={`strip mt-3 ${targets.length ? "" : "strip-empty"}`}>
+      <div className="strip">
+        <div className="min-h-0 flex-1 overflow-y-auto">
         {targets.map((target) => {
           const name = nameOf(target);
           return (
             <div key={target} className="entry" title={name} draggable onDragStart={(e) => drag(e, target)}>
               <Glyph target={target} icon={!!state.apps.find((a) => a.id === target)?.icon} name={name} />
               <span className="min-w-0 flex-1 truncate">{name}</span>
-              <button className="-mr-1 grid size-6 shrink-0 place-items-center rounded hover:bg-black/15"
+              <button className="take"
                 aria-label={t("remove", { name, n: index + 1 })} onClick={() => remove(target)}><X size={15} /></button>
             </div>
           );
         })}
+        </div>
         {picked
           ? <button className="put" onClick={() => put(picked, index)}>{t("putHere")}</button>
           : <button className="add" aria-label={t("addTo", { n: index + 1 })} onClick={() => add(index)}><Plus size={17} aria-hidden="true" />{t("add")}</button>}
@@ -151,7 +167,7 @@ function Glyph({ target, icon, name }: { target: string; icon: boolean; name: st
   if (icon && !broken) {
     return <img src={iconUrl(target)} alt="" className="size-[22px] shrink-0" draggable={false} onError={() => setBroken(true)} />;
   }
-  return <span className="grid size-[22px] shrink-0 place-items-center rounded bg-black/20 text-[13px] font-semibold" aria-hidden="true">{name[0]}</span>;
+  return <span className="grid size-[22px] shrink-0 place-items-center rounded bg-ink/15 text-[13px] font-semibold" aria-hidden="true">{name[0]}</span>;
 }
 
 // ---------- what can go on a slider ----------
@@ -164,7 +180,6 @@ function Sources({ state, t, picked, into, pick, nameOf, openSettings }: {
   const [programs, setPrograms] = useState<AppInfo[]>();
   const input = useRef<HTMLInputElement>(null);
 
-  const load = () => { Service.ListPrograms().then((p) => setPrograms(p ?? [])); };
   useEffect(() => {
     if (into !== undefined) { setQuery(""); input.current?.focus(); }
   }, [into]);
@@ -172,6 +187,8 @@ function Sources({ state, t, picked, into, pick, nameOf, openSettings }: {
   useEffect(() => setQuery(""), [assigned]); // it found its place
 
   const searching = query.trim() !== "";
+  // At the start, and again for each search: programs come and go.
+  useEffect(() => { Service.ListPrograms().then((p) => setPrograms(p ?? [])); }, [searching]);
   const results = searching
     ? search(query, [...state.apps, ...(programs ?? []).filter((p) => !state.apps.some((a) => a.id === p.id))])
     : state.apps;
@@ -198,7 +215,7 @@ function Sources({ state, t, picked, into, pick, nameOf, openSettings }: {
         <div className="relative pt-2">
           <Search size={17} className="pointer-events-none absolute bottom-2.5 left-2.5 text-soft" aria-hidden="true" />
           <input ref={input} type="search" className="field w-full pl-9" placeholder={t("search")} aria-label={t("search")} spellCheck={false}
-            value={query} onFocus={load} onChange={(e) => setQuery(e.target.value)}
+            value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && searching && results.length) pick(results[0].id); }} />
         </div>
         <p role="status" className={`pt-1.5 pb-1 text-[13px] ${into === undefined ? "text-soft" : "font-medium"}`}>{hint}</p>
@@ -219,7 +236,7 @@ function Sources({ state, t, picked, into, pick, nameOf, openSettings }: {
           </>
         )}
       </div>
-      <footer className="flex items-center gap-2 border-t border-groove px-5 py-2.5">
+      <footer className="flex items-center gap-2 px-5 py-2.5">
         <p role="status" className="min-w-0 flex-1 truncate text-[13px] text-soft">
           {state.mixer.state === "connected" ? t("connected", { port: state.mixer.port }) : ""}
         </p>
@@ -267,7 +284,7 @@ function Notices({ state, t, error, onError, run, openSettings }: {
   return (
     <div role="status">
       {bars.map(({ key, text, alert, button }) => (
-        <div key={key} className="flex min-h-12 items-center gap-3 border-b border-groove bg-raised px-4 py-2">
+        <div key={key} className="pane mx-2.5 mt-2.5 flex min-h-12 items-center gap-3 px-4 py-2">
           <SlidersVertical size={18} className={`shrink-0 ${alert ? "text-alert" : "text-soft"}`} aria-hidden="true" />
           <p className={`min-w-0 flex-1 ${alert ? "font-medium" : "text-soft"}`}>{text}</p>
           {button && <button className={`btn shrink-0 ${alert ? "btn-main" : ""}`} disabled={working} onClick={button[1]}>{t(button[0])}</button>}

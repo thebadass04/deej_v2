@@ -20,6 +20,7 @@ var (
 	iidSessionControl2    = com.GUID("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
 	iidSimpleVolume       = com.GUID("87CE5498-68D6-44E5-9215-6DA47EF883D8")
 	iidEndpointVolume     = com.GUID("5CDF2C82-841E-4546-9722-0CF74078229A")
+	iidMeter              = com.GUID("C02216F6-8C67-4B5B-9D00-D008E73E0064")
 )
 
 const clsctxAll = 23
@@ -28,16 +29,19 @@ const clsctxAll = 23
 type Mixer struct {
 	jobs chan func()
 
-	enum     *com.Object
-	master   *com.Object
-	mic      *com.Object
-	sessions []session
+	enum        *com.Object
+	master      *com.Object
+	masterMeter *com.Object
+	mic         *com.Object
+	micMeter    *com.Object
+	sessions    []session
 }
 
 type session struct {
 	app    string
 	system bool
 	volume *com.Object
+	meter  *com.Object // nil when Windows has none
 }
 
 // New starts the audio thread.
@@ -74,8 +78,8 @@ func (m *Mixer) do(job func()) {
 func (m *Mixer) Refresh() (found []Session) {
 	m.do(func() {
 		m.forget()
-		m.master = m.endpointVolume(0)
-		m.mic = m.endpointVolume(1)
+		m.master, m.masterMeter = m.endpoint(0)
+		m.mic, m.micMeter = m.endpoint(1)
 
 		outputs, err := m.enum.Get(3, 0, 1) // EnumAudioEndpoints(render, active)
 		if err != nil {
@@ -116,26 +120,51 @@ func (m *Mixer) Set(kind Kind, app string, v float64) {
 	})
 }
 
-func (m *Mixer) forget() {
-	m.master.Release()
-	m.mic.Release()
-	for _, s := range m.sessions {
-		s.volume.Release()
-	}
-	m.master, m.mic, m.sessions = nil, nil, nil
+// Peaks reads the meters of everything found by the last Refresh.
+func (m *Mixer) Peaks() Peaks {
+	p := Peaks{Apps: map[string]float64{}}
+	m.do(func() {
+		p.Master, p.Mic = peak(m.masterMeter), peak(m.micMeter)
+		for _, s := range m.sessions {
+			if s.system {
+				p.System = max(p.System, peak(s.meter))
+			} else {
+				p.Apps[s.app] = max(p.Apps[s.app], peak(s.meter))
+			}
+		}
+	})
+	return p
 }
 
-func (m *Mixer) endpointVolume(flow uintptr) *com.Object {
+func peak(meter *com.Object) float64 {
+	if meter == nil {
+		return 0
+	}
+	v, _ := com.Read[float32](meter, 3)
+	return float64(v)
+}
+
+func (m *Mixer) forget() {
+	for _, o := range []*com.Object{m.master, m.masterMeter, m.mic, m.micMeter} {
+		o.Release()
+	}
+	for _, s := range m.sessions {
+		s.volume.Release()
+		s.meter.Release()
+	}
+	m.master, m.masterMeter, m.mic, m.micMeter, m.sessions = nil, nil, nil, nil, nil
+}
+
+// endpoint returns the controls of the default output (0) or input (1), or nil.
+func (m *Mixer) endpoint(flow uintptr) (volume, meter *com.Object) {
 	device, err := m.enum.Get(4, flow, 0) // GetDefaultAudioEndpoint
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer device.Release()
-	v, err := device.Get(3, uintptr(unsafe.Pointer(iidEndpointVolume)), clsctxAll, 0)
-	if err != nil {
-		return nil
-	}
-	return v
+	volume, _ = device.Get(3, uintptr(unsafe.Pointer(iidEndpointVolume)), clsctxAll, 0)
+	meter, _ = device.Get(3, uintptr(unsafe.Pointer(iidMeter)), clsctxAll, 0)
+	return volume, meter
 }
 
 func (m *Mixer) readDevice(device *com.Object, names map[uint32]string, found *[]Session) {
@@ -172,8 +201,9 @@ func (m *Mixer) readSession(control *com.Object, names map[uint32]string, found 
 	if err != nil {
 		return
 	}
+	meter, _ := control.Query(iidMeter)
 	if info.Call(15) == 0 { // IsSystemSoundsSession
-		m.sessions = append(m.sessions, session{system: true, volume: volume})
+		m.sessions = append(m.sessions, session{system: true, volume: volume, meter: meter})
 		return
 	}
 	pid, _ := com.Read[uint32](info, 14)
@@ -184,6 +214,7 @@ func (m *Mixer) readSession(control *com.Object, names map[uint32]string, found 
 	}
 	if pid == 0 || name == "" {
 		volume.Release()
+		meter.Release()
 		return
 	}
 	s := Session{App: strings.ToLower(name), Path: path, Active: state == active}
@@ -192,7 +223,7 @@ func (m *Mixer) readSession(control *com.Object, names map[uint32]string, found 
 		windows.CoTaskMemFree(unsafe.Pointer(id))
 	}
 	*found = append(*found, s)
-	m.sessions = append(m.sessions, session{app: s.App, volume: volume})
+	m.sessions = append(m.sessions, session{app: s.App, volume: volume, meter: meter})
 }
 
 func count(list *com.Object) int32 {

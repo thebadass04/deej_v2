@@ -44,11 +44,11 @@ function read(app: string): Promise<string | null> {
 export const iconUrl = (app: string) => `/icon/${encodeURIComponent(app)}`;
 
 const special: Record<string, string> = {
-  master: "#d9dde1",
+  master: "#b4b4b4",
   mic: "#ef6a5b",
   system: "#5aa9f0",
   "deej.current": "#3cc7b2",
-  "deej.unmapped": "#a9b1b9",
+  "deej.unmapped": "#a3a3a3",
 };
 
 /** Colour of the first target of a slider, or undefined while unknown. */

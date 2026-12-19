@@ -56,7 +56,7 @@ const en = {
   languageAuto: "Same as Windows",
   importDeej: "Copy settings from deej…",
   importTitle: "Choose deej's config.yaml",
-  credits: "Inspired by deej, created by Omri Harel.",
+  credits: "Inspired by deej, created by Omri Harel. The icon is deej's too.",
   closing: "Closing this window keeps deej_v2 working next to the clock. To quit, right-click its icon there.",
 };
 
@@ -120,7 +120,7 @@ const pt: Record<Key, string> = {
   languageAuto: "O mesmo do Windows",
   importDeej: "Copiar definições do deej…",
   importTitle: "Escolhe o config.yaml do deej",
-  credits: "Inspirado no deej, criado por Omri Harel.",
+  credits: "Inspirado no deej, criado por Omri Harel. O ícone também é do deej.",
   closing: "Se fechares esta janela, o deej_v2 continua a funcionar ao pé do relógio. Para sair, clica lá no ícone com o botão direito.",
 };
 
