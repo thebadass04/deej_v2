@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mainColor } from "./color";
 import { languages } from "./i18n";
+import { search } from "./search";
 
 const pixels = (...groups: [number, number[]][]) => groups.flatMap(([n, p]) => Array.from({ length: n }, () => p).flat());
 
@@ -12,6 +13,17 @@ describe("mainColor", () => {
   it("finds no colour in grey or transparent icons", () => {
     expect(mainColor(pixels([100, [90, 92, 95, 255]]))).toBeNull();
     expect(mainColor(pixels([100, [255, 0, 0, 0]]))).toBeNull();
+  });
+});
+
+describe("search", () => {
+  const list = [{ id: "mspot.exe", name: "My Spot" }, { id: "spotify.exe", name: "Spotify" }, { id: "wmplayer.exe", name: "Leitor multimédia" }, { id: "x.exe", name: "Hotspot" }];
+  const ids = (q: string) => search(q, list).map((p) => p.id);
+  it("puts names that start with the query first", () => expect(ids("spot")).toEqual(["spotify.exe", "mspot.exe", "x.exe"]));
+  it("ignores accents and looks at the file name", () => {
+    expect(ids(" MULTIMEDIA ")).toEqual(["wmplayer.exe"]);
+    expect(ids("wmp")).toEqual(["wmplayer.exe"]);
+    expect(ids("zzz")).toEqual([]);
   });
 });
 

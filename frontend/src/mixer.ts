@@ -3,6 +3,8 @@ import { Events } from "@wailsio/runtime";
 import { Service } from "../bindings/deej_v2";
 import type { AppInfo, State } from "../bindings/deej_v2";
 
+export type { AppInfo };
+
 /** State without the nulls that Go's types allow but the service never sends. */
 export type View = Omit<State, "sliders" | "apps" | "ports"> & {
   sliders: string[][];

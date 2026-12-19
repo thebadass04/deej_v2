@@ -78,7 +78,11 @@
   .strip { @apply flex h-[124px] flex-col gap-0.5 overflow-y-auto rounded-md p-1.5; background: var(--tone); color: #14171a; box-shadow: inset 0 0 0 1px #0002; }
   .put { @apply sticky bottom-0 mt-auto shrink-0 rounded px-2 py-1.5 font-semibold; background: #14171a; color: #fff; }
   .strip-empty .put { background: var(--ink); color: var(--chassis); }
-  .strip-empty { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 1px var(--groove); }
+  .strip-empty { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--groove); }
+  .add { @apply sticky bottom-0 mt-auto flex shrink-0 items-center justify-center gap-1 rounded py-1 text-[14px]; background: var(--tone); }
+  .add:hover { background: color-mix(in oklab, var(--tone) 70%, #fff); }
+  .strip-empty .add { margin-block: auto; padding-block: 10px; background: transparent; }
+  .strip-empty .add:hover { background: var(--raised); }
   .entry { @apply flex min-w-0 items-center gap-2 rounded px-1.5 py-1 font-medium; cursor: grab; transition: opacity 160ms, translate 160ms; }
   .entry:hover, .entry:focus-within { background: #ffffff59; }
   @starting-style { .entry { opacity: 0; translate: 0 -6px; } }

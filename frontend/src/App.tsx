@@ -1,25 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Bell, FolderOpen, Layers, Mic, Settings as Gear, SlidersVertical, Volume2, X } from "lucide-react";
+import { AppWindow, Bell, FolderOpen, Layers, Mic, Plus, Search, Settings as Gear, SlidersVertical, Volume2, X } from "lucide-react";
 import { Service } from "../bindings/deej_v2";
 import { iconUrl, useColor } from "./color";
 import { translator, type Key, type Translate } from "./i18n";
-import { followLevels, useMixer, type View } from "./mixer";
+import { followLevels, useMixer, type AppInfo, type View } from "./mixer";
+import { search } from "./search";
 import { SettingsPanel } from "./SettingsPanel";
 
 const SPECIAL = { master: Volume2, mic: Mic, system: Bell, "deej.current": AppWindow, "deej.unmapped": Layers } as const;
 const isSpecial = (target: string): target is keyof typeof SPECIAL => target in SPECIAL;
 const CHOOSE = "choose"; // stands for "a program I will pick from disk"
+const DRAG = "application/x-deej-target";
 
 export default function App() {
   const state = useMixer();
   const { lang, t } = useMemo(() => translator(state?.settings.language ?? ""), [state?.settings.language]);
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState<string>(); // waiting for a slider
+  const [into, setInto] = useState<number>(); // slider waiting for a program
   const [settings, setSettings] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPicked(undefined); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setPicked(undefined); setInto(undefined); } };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
@@ -32,6 +35,7 @@ export default function App() {
   };
   const put = (target: string, slider: number) => {
     setPicked(undefined);
+    setInto(undefined);
     return run(target === CHOOSE ? Service.PickApp(t("chooseTitle"), slider) : Service.Assign(target, slider));
   };
   const nameOf = (target: string) => (isSpecial(target) ? t(target) : state.apps.find((a) => a.id === target)?.name ?? target);
@@ -40,12 +44,15 @@ export default function App() {
     <div className="flex h-full flex-col">
       <Notices state={state} t={t} error={error} onError={setError} run={run} openSettings={() => setSettings(true)} />
       <main className="flex min-h-0 flex-1">
-        <Desk state={state} t={t} picked={picked} put={put} nameOf={nameOf}
+        <Desk state={state} t={t} picked={picked} into={into} put={put} nameOf={nameOf}
+          add={(slider) => { setPicked(undefined); setSettings(false); setInto(slider); }}
           remove={(target) => run(Service.Unassign(target))} />
         <aside className="flex w-[272px] shrink-0 flex-col border-l border-groove">
           {settings
             ? <SettingsPanel state={state} t={t} run={run} close={() => setSettings(false)} />
-            : <Sources state={state} t={t} picked={picked} pick={setPicked} nameOf={nameOf} openSettings={() => { setPicked(undefined); setSettings(true); }} />}
+            : <Sources state={state} t={t} picked={picked} into={into} nameOf={nameOf}
+                pick={(target) => (into === undefined || !target ? setPicked(target) : put(target, into))}
+                openSettings={() => { setPicked(undefined); setInto(undefined); setSettings(true); }} />}
         </aside>
       </main>
     </div>
@@ -55,7 +62,8 @@ export default function App() {
 // ---------- the desk ----------
 
 type DeskProps = {
-  state: View; t: Translate; picked?: string;
+  state: View; t: Translate; picked?: string; into?: number;
+  add: (slider: number) => void;
   put: (target: string, slider: number) => void;
   remove: (target: string) => void;
   nameOf: (target: string) => string;
@@ -81,21 +89,21 @@ function Desk({ state, ...rest }: DeskProps) {
 
 const TICKS = Array.from({ length: 21 }, (_, i) => i * 5);
 
-function Channel({ index, targets, state, t, picked, put, remove, nameOf }: DeskProps & { index: number; targets: string[] }) {
+function Channel({ index, targets, state, t, picked, into, add, put, remove, nameOf }: DeskProps & { index: number; targets: string[] }) {
   const [over, setOver] = useState(false);
   const first = targets[0];
   const color = useColor(first, !!state.apps.find((a) => a.id === first)?.icon);
   const title = t("slider", { n: index + 1 });
 
   return (
-    <article className="channel" aria-label={title} data-over={over} style={{ "--source": color } as React.CSSProperties}
+    <article className="channel" aria-label={title} data-over={over || into === index} style={{ "--source": color } as React.CSSProperties}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        const target = e.dataTransfer.getData("text/plain");
-        if (isSpecial(target) || target === CHOOSE || state.apps.some((a) => a.id === target)) put(target, index);
+        const target = e.dataTransfer.getData(DRAG); // empty for anything from outside
+        if (target) put(target, index);
       }}>
       <header className="flex items-baseline justify-between gap-2 px-1 pb-1">
         <h2 className="truncate text-soft">{title}</h2>
@@ -114,68 +122,102 @@ function Channel({ index, targets, state, t, picked, put, remove, nameOf }: Desk
           const name = nameOf(target);
           return (
             <div key={target} className="entry" title={name} draggable onDragStart={(e) => drag(e, target)}>
-              <Glyph target={target} state={state} name={name} />
+              <Glyph target={target} icon={!!state.apps.find((a) => a.id === target)?.icon} name={name} />
               <span className="min-w-0 flex-1 truncate">{name}</span>
               <button className="-mr-1 grid size-6 shrink-0 place-items-center rounded hover:bg-black/15"
                 aria-label={t("remove", { name, n: index + 1 })} onClick={() => remove(target)}><X size={15} /></button>
             </div>
           );
         })}
-        {!targets.length && !picked && <p className="m-auto text-center">{t("empty")}</p>}
-        {picked && <button className="put" onClick={() => put(picked, index)}>{t("putHere")}</button>}
+        {picked
+          ? <button className="put" onClick={() => put(picked, index)}>{t("putHere")}</button>
+          : <button className="add" aria-label={t("addTo", { n: index + 1 })} onClick={() => add(index)}><Plus size={17} aria-hidden="true" />{t("add")}</button>}
       </div>
     </article>
   );
 }
 
 function drag(e: React.DragEvent, target: string) {
-  e.dataTransfer.setData("text/plain", target);
+  e.dataTransfer.setData(DRAG, target);
   e.dataTransfer.effectAllowed = "move";
 }
 
-function Glyph({ target, state, name }: { target: string; state: View; name: string }) {
+function Glyph({ target, icon, name }: { target: string; icon: boolean; name: string }) {
+  const [broken, setBroken] = useState(false);
   if (isSpecial(target)) {
     const Icon = SPECIAL[target];
     return <Icon size={22} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />;
   }
-  if (state.apps.find((a) => a.id === target)?.icon) {
-    return <img src={iconUrl(target)} alt="" className="size-[22px] shrink-0" draggable={false} />;
+  if (icon && !broken) {
+    return <img src={iconUrl(target)} alt="" className="size-[22px] shrink-0" draggable={false} onError={() => setBroken(true)} />;
   }
   return <span className="grid size-[22px] shrink-0 place-items-center rounded bg-black/20 text-[13px] font-semibold" aria-hidden="true">{name[0]}</span>;
 }
 
 // ---------- what can go on a slider ----------
 
-function Sources({ state, t, picked, pick, nameOf, openSettings }: {
-  state: View; t: Translate; picked?: string; pick: (t?: string) => void; nameOf: (t: string) => string; openSettings: () => void;
+function Sources({ state, t, picked, into, pick, nameOf, openSettings }: {
+  state: View; t: Translate; picked?: string; into?: number;
+  pick: (t?: string) => void; nameOf: (t: string) => string; openSettings: () => void;
 }) {
-  const sliderOf = (target: string) => state.sliders.findIndex((s) => s.includes(target));
-  const row = (target: string, note: string, glyph?: ReactNode) => {
-    const at = sliderOf(target);
+  const [query, setQuery] = useState("");
+  const [programs, setPrograms] = useState<AppInfo[]>();
+  const input = useRef<HTMLInputElement>(null);
+
+  const load = () => { Service.ListPrograms().then((p) => setPrograms(p ?? [])); };
+  useEffect(() => {
+    if (into !== undefined) { setQuery(""); input.current?.focus(); }
+  }, [into]);
+  const assigned = JSON.stringify(state.sliders);
+  useEffect(() => setQuery(""), [assigned]); // it found its place
+
+  const searching = query.trim() !== "";
+  const results = searching
+    ? search(query, [...state.apps, ...(programs ?? []).filter((p) => !state.apps.some((a) => a.id === p.id))])
+    : state.apps;
+
+  const row = (target: string, name: string, note: string, glyph: ReactNode) => {
+    const at = state.sliders.findIndex((s) => s.includes(target));
     return (
       <li key={target}>
         <button className="source" aria-pressed={picked === target} draggable
           onDragStart={(e) => drag(e, target)} onClick={() => pick(picked === target ? undefined : target)}>
-          {glyph ?? <Glyph target={target} state={state} name={nameOf(target)} />}
-          <span className="min-w-0 flex-1 truncate">{target === CHOOSE ? t("choose") : nameOf(target)}</span>
+          {glyph}
+          <span className="min-w-0 flex-1 truncate">{name}</span>
           <span className="shrink-0 text-[13px] text-soft">{at >= 0 ? t("slider", { n: at + 1 }) : note}</span>
         </button>
       </li>
     );
   };
+  const hint = into !== undefined ? t("adding", { n: into + 1 }) : picked === CHOOSE ? t("chooseHint") : searching || picked ? t("hint") : t("searchHint");
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-3">
-        <h2 className="px-2 text-[17px] font-semibold">{t("apps")}</h2>
-        <p className="px-2 pt-0.5 pb-2 text-[13px] text-soft">{picked === CHOOSE ? t("chooseHint") : t("hint")}</p>
-        {!state.apps.length && <p className="px-2 pb-1 text-soft">{t("noApps")}</p>}
+      <div className="px-5 pt-4">
+        <h2 className="text-[17px] font-semibold">{t("apps")}</h2>
+        <div className="relative pt-2">
+          <Search size={17} className="pointer-events-none absolute bottom-2.5 left-2.5 text-soft" aria-hidden="true" />
+          <input ref={input} type="search" className="field w-full pl-9" placeholder={t("search")} aria-label={t("search")} spellCheck={false}
+            value={query} onFocus={load} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && searching && results.length) pick(results[0].id); }} />
+        </div>
+        <p role="status" className={`pt-1.5 pb-1 text-[13px] ${into === undefined ? "text-soft" : "font-medium"}`}>{hint}</p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {!results.length && (!searching || programs) && (
+          <p className="px-2 py-1 text-soft">{searching ? t("nothing", { query: query.trim() }) : t("noApps")}</p>
+        )}
         <ul>
-          {state.apps.map((a) => row(a.id, a.playing ? t("playing") : a.running ? "" : t("closed")))}
-          {row(CHOOSE, "", <FolderOpen size={22} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />)}
+          {results.map((a) => row(a.id, a.name, a.playing ? t("playing") : a.running || searching ? "" : t("closed"),
+            <Glyph target={a.id} icon={a.icon} name={a.name} />))}
+          {searching && row(CHOOSE, t("choose"), "", <FolderOpen size={22} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />)}
         </ul>
-        <h2 className="px-2 pt-5 pb-1 text-[17px] font-semibold">{t("special")}</h2>
-        <ul>{Object.keys(SPECIAL).map((s) => row(s, ""))}</ul>
+        {!searching && (
+          <>
+            <h2 className="px-2 pt-5 pb-1 text-[17px] font-semibold">{t("special")}</h2>
+            <ul>{Object.keys(SPECIAL).map((s) => row(s, nameOf(s), "", <Glyph target={s} icon={false} name="" />))}</ul>
+          </>
+        )}
       </div>
       <footer className="flex items-center gap-2 border-t border-groove px-5 py-2.5">
         <p role="status" className="min-w-0 flex-1 truncate text-[13px] text-soft">

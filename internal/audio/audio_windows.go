@@ -9,23 +9,35 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"deej_v2/internal/com"
 	"deej_v2/internal/system"
 )
+
+var (
+	clsidDeviceEnumerator = com.GUID("BCDE0395-E52F-467C-8E3D-C4579291692E")
+	iidDeviceEnumerator   = com.GUID("A95664D2-9614-4F35-A746-DE8DB63617E6")
+	iidSessionManager2    = com.GUID("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
+	iidSessionControl2    = com.GUID("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
+	iidSimpleVolume       = com.GUID("87CE5498-68D6-44E5-9215-6DA47EF883D8")
+	iidEndpointVolume     = com.GUID("5CDF2C82-841E-4546-9722-0CF74078229A")
+)
+
+const clsctxAll = 23
 
 // Mixer owns the Core Audio objects. They all live on one OS thread.
 type Mixer struct {
 	jobs chan func()
 
-	enum     *object
-	master   *object
-	mic      *object
+	enum     *com.Object
+	master   *com.Object
+	mic      *com.Object
 	sessions []session
 }
 
 type session struct {
 	app    string
 	system bool
-	volume *object
+	volume *com.Object
 }
 
 // New starts the audio thread.
@@ -39,7 +51,7 @@ func New() (*Mixer, error) {
 			return
 		}
 		var err error
-		m.enum, err = createInstance(clsidDeviceEnumerator, iidDeviceEnumerator)
+		m.enum, err = com.Create(clsidDeviceEnumerator, iidDeviceEnumerator)
 		ready <- err
 		if err != nil {
 			return
@@ -65,16 +77,16 @@ func (m *Mixer) Refresh() (found []Session) {
 		m.master = m.endpointVolume(0)
 		m.mic = m.endpointVolume(1)
 
-		outputs, err := m.enum.get(3, 0, 1) // EnumAudioEndpoints(render, active)
+		outputs, err := m.enum.Get(3, 0, 1) // EnumAudioEndpoints(render, active)
 		if err != nil {
 			return
 		}
-		defer outputs.release()
+		defer outputs.Release()
 		names := system.ProcessNames()
 		for i := range count(outputs) {
-			if device, err := outputs.get(4, uintptr(i)); err == nil {
+			if device, err := outputs.Get(4, uintptr(i)); err == nil {
 				m.readDevice(device, names, &found)
-				device.release()
+				device.Release()
 			}
 		}
 	})
@@ -88,16 +100,16 @@ func (m *Mixer) Set(kind Kind, app string, v float64) {
 		switch kind {
 		case Master:
 			if m.master != nil {
-				m.master.call(7, bits, 0)
+				m.master.Call(7, bits, 0)
 			}
 		case Mic:
 			if m.mic != nil {
-				m.mic.call(7, bits, 0)
+				m.mic.Call(7, bits, 0)
 			}
 		default:
 			for _, s := range m.sessions {
 				if s.system == (kind == System) && (s.system || s.app == app) {
-					s.volume.call(3, bits, 0)
+					s.volume.Call(3, bits, 0)
 				}
 			}
 		}
@@ -105,77 +117,77 @@ func (m *Mixer) Set(kind Kind, app string, v float64) {
 }
 
 func (m *Mixer) forget() {
-	m.master.release()
-	m.mic.release()
+	m.master.Release()
+	m.mic.Release()
 	for _, s := range m.sessions {
-		s.volume.release()
+		s.volume.Release()
 	}
 	m.master, m.mic, m.sessions = nil, nil, nil
 }
 
-func (m *Mixer) endpointVolume(flow uintptr) *object {
-	device, err := m.enum.get(4, flow, 0) // GetDefaultAudioEndpoint
+func (m *Mixer) endpointVolume(flow uintptr) *com.Object {
+	device, err := m.enum.Get(4, flow, 0) // GetDefaultAudioEndpoint
 	if err != nil {
 		return nil
 	}
-	defer device.release()
-	v, err := device.get(3, uintptr(unsafe.Pointer(iidEndpointVolume)), clsctxAll, 0)
+	defer device.Release()
+	v, err := device.Get(3, uintptr(unsafe.Pointer(iidEndpointVolume)), clsctxAll, 0)
 	if err != nil {
 		return nil
 	}
 	return v
 }
 
-func (m *Mixer) readDevice(device *object, names map[uint32]string, found *[]Session) {
-	manager, err := device.get(3, uintptr(unsafe.Pointer(iidSessionManager2)), clsctxAll, 0)
+func (m *Mixer) readDevice(device *com.Object, names map[uint32]string, found *[]Session) {
+	manager, err := device.Get(3, uintptr(unsafe.Pointer(iidSessionManager2)), clsctxAll, 0)
 	if err != nil {
 		return
 	}
-	defer manager.release()
-	list, err := manager.get(5)
+	defer manager.Release()
+	list, err := manager.Get(5)
 	if err != nil {
 		return
 	}
-	defer list.release()
+	defer list.Release()
 	for i := range count(list) {
-		if control, err := list.get(4, uintptr(i)); err == nil {
+		if control, err := list.Get(4, uintptr(i)); err == nil {
 			m.readSession(control, names, found)
-			control.release()
+			control.Release()
 		}
 	}
 }
 
-func (m *Mixer) readSession(control *object, names map[uint32]string, found *[]Session) {
+func (m *Mixer) readSession(control *com.Object, names map[uint32]string, found *[]Session) {
 	const active, expired = 1, 2
-	state, err := read[int32](control, 3)
+	state, err := com.Read[int32](control, 3)
 	if err != nil || state == expired {
 		return
 	}
-	info, err := control.query(iidSessionControl2)
+	info, err := control.Query(iidSessionControl2)
 	if err != nil {
 		return
 	}
-	defer info.release()
-	volume, err := control.query(iidSimpleVolume)
+	defer info.Release()
+	volume, err := control.Query(iidSimpleVolume)
 	if err != nil {
 		return
 	}
-	if info.call(15) == 0 { // IsSystemSoundsSession
+	if info.Call(15) == 0 { // IsSystemSoundsSession
 		m.sessions = append(m.sessions, session{system: true, volume: volume})
 		return
 	}
-	pid, _ := read[uint32](info, 14)
+	pid, _ := com.Read[uint32](info, 14)
 	path := system.ProcessPath(pid)
 	name := names[pid]
 	if name == "" && path != "" {
 		name = filepath.Base(path)
 	}
 	if pid == 0 || name == "" {
-		volume.release()
+		volume.Release()
 		return
 	}
 	s := Session{App: strings.ToLower(name), Path: path, Active: state == active}
-	if id, err := read[*uint16](info, 13); err == nil && id != nil {
+	if id, err := com.Read[*uint16](info, 13); err == nil && id != nil {
 		s.ID = windows.UTF16PtrToString(id)
 		windows.CoTaskMemFree(unsafe.Pointer(id))
 	}
@@ -183,7 +195,7 @@ func (m *Mixer) readSession(control *object, names map[uint32]string, found *[]S
 	m.sessions = append(m.sessions, session{app: s.App, volume: volume})
 }
 
-func count(list *object) int32 {
-	n, _ := read[int32](list, 3)
+func count(list *com.Object) int32 {
+	n, _ := com.Read[int32](list, 3)
 	return n
 }

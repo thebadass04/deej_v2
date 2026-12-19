@@ -61,7 +61,8 @@ type Service struct {
 	imported  bool
 	autostart bool
 	icons     map[string][]byte
-	names     map[string]string
+	names     map[string]string // by path
+	programs  map[string]string // paths of the installed programs, by app
 	lastState string
 	sent      []float64
 	sentAt    time.Time
@@ -133,7 +134,9 @@ func (n *Service) refresh() {
 	n.sessions, n.ports, n.deejOpen, n.autostart = sessions, ports, deejOpen, autostart
 	learned := false
 	for _, s := range sessions {
-		if s.Path != "" && n.assigned(s.App) && n.cfg.Known[s.App].Path != s.Path {
+		// Every app heard once can be found later, even if it is in no menu, like
+		// most games.
+		if s.Path != "" && n.cfg.Known[s.App].Path != s.Path {
 			n.learn(s.App, s.Path)
 			learned = true
 		}
@@ -155,10 +158,6 @@ func (n *Service) save() {
 	if err := n.cfg.Save(); err != nil {
 		slog.Error("could not save the settings", "error", err)
 	}
-}
-
-func (n *Service) assigned(app string) bool {
-	return slices.ContainsFunc(n.cfg.Sliders, func(t []string) bool { return slices.Contains(t, app) })
 }
 
 func (n *Service) learn(app, path string) {
@@ -193,7 +192,10 @@ func (n *Service) pathOf(app string) string {
 			return s.Path
 		}
 	}
-	return n.cfg.Known[app].Path
+	if known := n.cfg.Known[app].Path; known != "" {
+		return known
+	}
+	return n.programs[app]
 }
 
 func (n *Service) icon(app string) []byte {
@@ -244,9 +246,7 @@ func (n *Service) state() State {
 	for _, a := range apps {
 		s.Apps = append(s.Apps, *a)
 	}
-	slices.SortFunc(s.Apps, func(a, b AppInfo) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
-	})
+	sortApps(s.Apps)
 	return s
 }
 
@@ -285,6 +285,35 @@ func (n *Service) GetLevels() []float64 {
 		return l
 	}
 	return []float64{}
+}
+
+// ListPrograms returns what can go on a slider without being open: the installed
+// programs and every app heard before.
+func (n *Service) ListPrograms() []AppInfo {
+	installed := system.InstalledPrograms()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	list := []AppInfo{}
+	n.programs = map[string]string{}
+	for _, p := range installed {
+		app := config.Normalize(p.App)
+		if _, known := n.cfg.Known[app]; app == "" || known {
+			continue
+		}
+		n.programs[app], n.names[p.Path] = p.Path, p.Name
+		list = append(list, AppInfo{ID: app, Name: p.Name, Icon: true})
+	}
+	for app, known := range n.cfg.Known {
+		list = append(list, AppInfo{ID: app, Name: known.Name, Icon: true})
+	}
+	sortApps(list)
+	return list
+}
+
+func sortApps(list []AppInfo) {
+	slices.SortFunc(list, func(a, b AppInfo) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+	})
 }
 
 // Assign puts a target on a slider, taking it off any other.
