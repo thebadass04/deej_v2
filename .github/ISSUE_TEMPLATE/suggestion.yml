@@ -1,0 +1,17 @@
+name: Suggestion
+description: An idea to make deej_v2 better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like deej_v2 to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would it help you?
+      description: What you do today instead, and what is annoying about it.
+    validations:
+      required: true
