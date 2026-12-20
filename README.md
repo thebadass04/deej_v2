@@ -126,6 +126,14 @@ The result is `bin/deej_v2.exe`. Other tasks:
 | `frontend` | Interface, in React and Tailwind |
 | `firmware` | Program for an ESP32 or Raspberry Pi Pico |
 
+## Buy me a coffee
+
+deej_v2 is free, and I make it in my free time. If it makes your day easier, you can [buy me a coffee](https://www.buymeacoffee.com/thebadass04). Thank you!
+
+<a href="https://www.buymeacoffee.com/thebadass04"><img alt="QR code for buymeacoffee.com/thebadass04" src="docs/buy-me-a-coffee.png" width="220"></a>
+
+This goes to the author of deej_v2, not to the author of the original deej.
+
 ## Credits
 
 - [Omri Harel](https://github.com/omriharel) and the [deej](https://github.com/omriharel/deej) contributors, for the original idea, the hardware, the protocol and the icon. If you like this, give deej a star.
